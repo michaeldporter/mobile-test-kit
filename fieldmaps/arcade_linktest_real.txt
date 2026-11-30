@@ -1,0 +1,14 @@
+// Field Maps print link test (real data). Put on the Inspections pop-up. Builds the payload from
+// the inspection's related findings. Change the CHANGE lines to your layer and field names.
+var base    = "https://YOURNAME.github.io/print-page-poc/linktest.html";   // CHANGE
+var relFind = "Inspections_Violations";                                  // CHANGE: relationship name to findings
+
+var findings = [];
+for (var v in FeatureSetByRelationshipName($feature, relFind, ["CodeSection", "Condition", "Observation", "CorrectiveAction"], false)) {
+  Push(findings, [v.CodeSection, DefaultValue(v.Condition, 0), DefaultValue(v.Observation, ""), DefaultValue(v.CorrectiveAction, "")]);   // CHANGE field names
+}
+var payload = { "v": 1, "form": "NOV", "s": DefaultValue($feature.SummonsNo, ""), "f": findings };   // CHANGE SummonsNo if different
+var json = Text(payload);
+var url = base + "#p=" + UrlEncode(json) + "&l=" + Count(json);
+return { type: "text",
+         text: Count(findings) + " findings. Link length: <b>" + Count(url) + "</b> characters<br><a href=\"" + url + "\"><b>Open receiver</b></a>" };

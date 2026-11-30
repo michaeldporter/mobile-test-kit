@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Print Link Test - Receiver</title>
+<script src="lz-string.min.js"></script>
+<style>
+  body { font-family: -apple-system, system-ui, Segoe UI, Roboto, sans-serif; margin: 0 auto; padding: 16px; max-width: 760px; color: #1a1a1a; }
+  h1 { font-size: 1.2rem; }
+  .verdict { font-size: 1.4rem; font-weight: 700; padding: 14px; border-radius: 8px; margin-bottom: 12px; }
+  .pass { background: #e6f4ea; } .fail { background: #fde8e8; } .info { background: #f1f3f5; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  td { border-bottom: 1px solid #eee; padding: 6px; vertical-align: top; } td:first-child { color: #555; width: 45%; }
+  button { font: inherit; padding: 12px 16px; border: 0; border-radius: 8px; background: #1f4e79; color: #fff; margin: 12px 0; }
+  pre { white-space: pre-wrap; word-break: break-word; background: #f7f7f7; padding: 8px; border-radius: 6px; font-size: .8rem; }
+</style>
+</head>
+<body>
+<h1>Print link test: receiver</h1>
+<div id="verdict" class="verdict info">Waiting for data in the link…</div>
+<table id="results"></table>
+<button id="copy">Copy result for the test sheet</button>
+<h3>First finding as received</h3>
+<pre id="sample"></pre>
+<script>
+// Same hash as the sender (Survey123 script); must stay identical.
+function fnv1a(str) {
+  var h = 0x811c9dc5;
+  for (var i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = (h + ((h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24))) >>> 0;
+  }
+  return ("0000000" + h.toString(16)).slice(-8);
+}
+
+// Parse "#key=value&key=value" by hand: URLSearchParams would turn "+" into spaces,
+// which corrupts compressed data. Only "p" (plain) is URL-decoded.
+function parseHash() {
+  var out = {}, parts = location.hash.replace(/^#/, "").split("&");
+  for (var i = 0; i < parts.length; i++) {
+    var eq = parts[i].indexOf("=");
+    if (eq > 0) out[parts[i].slice(0, eq)] = parts[i].slice(eq + 1);
+  }
+  return out;
+}
+
+var rows = [], notes = [];
+function row(k, v) { rows.push([k, v]); }
+
+function run() {
+  rows = []; notes = [];
+  var q = parseHash(), json = null, mode = q.z !== undefined ? "compressed" : (q.p !== undefined ? "plain" : null);
+  row("Full link length (characters received)", location.href.length);
+  row("Encoding", mode || "none found");
+  row("Opened in", navigator.userAgent);
+  row("Opened at", new Date().toLocaleString());
+
+  if (!mode) { show("NO DATA: the link had no #p= or #z= section", false); return; }
+
+  try {
+    if (mode === "plain") {
+      json = decodeURIComponent(q.p);
+    } else {
+      json = LZString.decompressFromEncodedURIComponent(q.z);
+      if (!json && /%20| /.test(q.z)) {                    // some apps turn "+" into spaces
+        json = LZString.decompressFromEncodedURIComponent(q.z.replace(/%20| /g, "+"));
+        if (json) notes.push('Link changed "+" to spaces; repaired.');
+      }
+      if (!json) throw new Error("decompression returned nothing (data truncated or altered)");
+    }
+  } catch (e) { show("FAIL: could not decode (" + e.message + ")", false); return; }
+
+  var expectedLen = parseInt(q.l, 10), expectedHash = q.h;
+  var gotHash = fnv1a(json);
+  row("Payload length expected / received", (isNaN(expectedLen) ? "?" : expectedLen) + " / " + json.length);
+  row("Checksum expected / received", (expectedHash || "none sent") + " / " + gotHash);
+
+  var data;
+  try { data = JSON.parse(json); } catch (e) { show("FAIL: payload is not valid JSON (likely truncated)", false); return; }
+  var f = data.f || [], obsChars = 0;
+  for (var i = 0; i < f.length; i++) obsChars += String(f[i][2] || "").length;
+  row("Summons number", data.s);
+  row("Findings received", f.length);
+  row("Total observation characters", obsChars);
+  document.getElementById("sample").textContent = f.length ? JSON.stringify(f[0], null, 1) : "(no findings)";
+
+  var lenOk = isNaN(expectedLen) || expectedLen === json.length;
+  var hashOk = !expectedHash || expectedHash === gotHash;
+  if (!expectedHash) notes.push("No checksum sent (Field Maps test): compared length only.");
+  if (notes.length) row("Notes", notes.join(" "));
+  show(lenOk && hashOk ? "PASS: all data arrived intact" : "FAIL: data arrived changed or incomplete", lenOk && hashOk);
+}
+
+function show(text, ok) {
+  var v = document.getElementById("verdict");
+  v.textContent = text; v.className = "verdict " + (ok ? "pass" : "fail");
+  rows.unshift(["Result", text]);
+  document.getElementById("results").innerHTML = rows.map(function (r) {
+    return "<tr><td>" + r[0] + "</td><td>" + String(r[1]).replace(/</g, "&lt;") + "</td></tr>";
+  }).join("");
+}
+
+document.getElementById("copy").onclick = function () {
+  var text = rows.map(function (r) { return r[0] + ": " + r[1]; }).join("\n");
+  (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(
+    function () { document.getElementById("copy").textContent = "Copied"; },
+    function () { prompt("Copy this:", text); });
+};
+
+window.addEventListener("hashchange", run);
+run();
+</script>
+</body>
+</html>

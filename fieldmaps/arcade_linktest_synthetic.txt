@@ -1,0 +1,29 @@
+// Field Maps print link test (synthetic). Paste into an Arcade content element in any pop-up
+// (Map Viewer > Configure pop-ups > Add content > Arcade). Change the three values below.
+var base = "https://YOURNAME.github.io/print-page-poc/linktest.html";   // CHANGE: your GitHub Pages address
+var n    = 11;     // number of findings (sample summons = 11)
+var len  = 800;    // characters per observation (~800 typical, 1500 long)
+
+var words = Split("approximately quarts half & half whole milk cream cheese chicken rice beans soup held at 47 °F 49 °F 41 °F 135 °F front rear 1-door 2-door lowboy walk-in refrigerator reach-in cooler steam table prep kitchen basement warewashing area 3-compartment sink grease trap floor wall ceiling shelf container #2 #3 observed registered internal ambient temperature per FPC holder's statement \"2 hours\" café 50% + plastic stainless metal cutting board badly worn deep stained cut marks live house fly mouse droppings liquid waste murky cloudy odorless backing up overflowing contaminating discarded rendered inedible corrective action operator instructed wash rinse sanitize licensed plumber pest control harborage", " ");
+var nw = Count(words);
+var findings = [];
+for (var i = 1; i <= n; i++) {
+  var s = "Finding " + i + ":";
+  var seed = (i * 7919) % 2147483647 + 1;
+  for (var k = 0; k < 100000; k++) {
+    if (Count(s) >= len) { break; }
+    seed = (seed * 16807) % 2147483647;
+    s += " " + words[seed % nw];
+  }
+  Push(findings, ["02G", 1, Left(s, len), "Corrective action: food discarded by worker #" + i + "."]);
+}
+var payload = {
+  "v": 1, "form": "NOV", "s": "1410626F0", "hd": "2026-12-23T09:30",
+  "site": {"r": "SAMPLE RESPONDENT CORP.", "dba": "SAMPLE CAFE", "a": "125 WORTH STREET, MANHATTAN, NY 10013", "id": "40617746"},
+  "f": findings
+};
+var json = Text(payload);
+var url = base + "#p=" + UrlEncode(json) + "&l=" + Count(json);
+return { type: "text",
+         text: "Field Maps test: " + n + " findings x " + len + " characters<br>Link length: <b>" + Count(url) +
+               "</b> characters<br><a href=\"" + url + "\"><b>Open receiver</b></a>" };
