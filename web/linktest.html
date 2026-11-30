@@ -528,6 +528,7 @@ if (typeof define === 'function' && define.amd) {
 <body>
 <h1>Print link test: receiver</h1>
 <div id="verdict" class="verdict info">Waiting for data in the link…</div>
+<div id="offline" class="info" style="padding:8px;border-radius:8px;margin-bottom:12px;font-size:.9rem">Offline copy: checking…</div>
 <table id="results"></table>
 <button id="copy">Copy result for the test sheet</button>
 <h3>First finding as received</h3>
@@ -619,6 +620,19 @@ document.getElementById("copy").onclick = function () {
 
 window.addEventListener("hashchange", run);
 run();
+
+// Offline copy of this page, so the test also works in airplane mode after one online visit.
+(function () {
+  var el = document.getElementById("offline");
+  if (!("serviceWorker" in navigator)) { el.textContent = "Offline copy: NOT POSSIBLE in this browser (no service worker support)."; return; }
+  navigator.serviceWorker.register("linktest-sw.js").then(function () { return navigator.serviceWorker.ready; })
+    .then(function () { return caches.match("linktest.html", { ignoreSearch: true }); })
+    .then(function (hit) {
+      el.textContent = hit ? "Offline copy: READY (this page will open in airplane mode from this app)."
+                           : "Offline copy: saving… reload once while online.";
+    })
+    .catch(function (e) { el.textContent = "Offline copy: FAILED (" + e.message + ")"; });
+})();
 </script>
 </body>
 </html>
